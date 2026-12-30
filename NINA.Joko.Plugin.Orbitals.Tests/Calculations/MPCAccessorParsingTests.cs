@@ -86,6 +86,63 @@ namespace NINA.Joko.Plugin.Orbitals.Tests.Calculations {
             response.Response.Should().HaveCount(1, "the blank line stops parsing before the second record");
         }
 
+        // Verbatim first line of CometEls.txt as published by the MPC on 2026-12-30.
+        private const string MalformedLine =
+            "              **** 01  1       0.00      0.00        0         0         0                  9.0  4.0";
+
+        private static string Repeat(string line, int count) =>
+            string.Concat(Enumerable.Repeat(line + "\n", count));
+
+        [Test]
+        public void CometResponse_MalformedRow_IsSkipped() {
+            using var response = new MPCCometResponse(FromString(MalformedLine + "\n" + HalleyLine + "\n"));
+
+            response.Response.Single().name.Should().Be("1P/Halley");
+        }
+
+        [Test]
+        public void CometResponse_UnknownOrbitType_IsSkipped() {
+            var badOrbitType = HalleyLine.Substring(0, 4) + "?" + HalleyLine.Substring(5);
+
+            using var response = new MPCCometResponse(FromString(badOrbitType + "\n" + HalleyLine + "\n"));
+
+            response.Response.Should().HaveCount(1);
+        }
+
+        [Test]
+        public void CometResponse_TruncatedRow_IsSkipped() {
+            using var response = new MPCCometResponse(FromString(HalleyLine + "\n" + HalleyLine.Substring(0, 40) + "\n" + HalleyLine + "\n"));
+
+            response.Response.Should().HaveCount(2);
+        }
+
+        [Test]
+        public void CometResponse_MalformedRowsAtLimit_AreTolerated() {
+            using var response = new MPCCometResponse(FromString(
+                Repeat(MalformedLine, MPCCometResponse.MaxMalformedRows) + HalleyLine + "\n"));
+
+            response.Response.Should().HaveCount(1);
+        }
+
+        [Test]
+        public void CometResponse_MalformedRowsOverLimit_Fails() {
+            var content = HalleyLine + "\n" + Repeat(MalformedLine, MPCCometResponse.MaxMalformedRows + 1);
+
+            var act = () => new MPCCometResponse(FromString(content));
+
+            act.Should().Throw<InvalidDataException>()
+               .WithMessage("*Orbit Type*", "the message names the column that failed")
+               .WithInnerException<ArgumentException>();
+        }
+
+        [Test]
+        public void CometResponse_OnlyMalformedRows_Fails() {
+            // Otherwise a short garbage response would replace the stored comets with nothing.
+            var act = () => new MPCCometResponse(FromString(MalformedLine + "\n"));
+
+            act.Should().Throw<InvalidDataException>();
+        }
+
         [TestCase("P", MPCCometDesignation.LongPeriod)]
         [TestCase("C", MPCCometDesignation.ShortPeriod)]
         [TestCase("D", MPCCometDesignation.Defunct)]

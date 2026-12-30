@@ -77,6 +77,20 @@ namespace NINA.Joko.Plugin.Orbitals.Tests.Calculations {
             result.Elements.Should().OnlyContain(e => e.Source == OrbitalElementsSourceEnum.JPL);
         }
 
+        /// <summary>The MPC has published a file whose first record was junk (2026-12-30).</summary>
+        [Test]
+        public void Import_MpcCometFileWithMalformedFirstRow_IsImported() {
+            var sample = EmbeddedResources.ReadAllText("CometEls.sample.txt");
+            var expected = OrbitalElementsFileImporter.Import(WriteFile("clean.txt", sample), OrbitalObjectTypeEnum.Comet);
+            var path = WriteFile("CometEls.txt",
+                "              **** 01  1       0.00      0.00        0         0         0                  9.0  4.0\n" + sample);
+
+            var result = OrbitalElementsFileImporter.Import(path, OrbitalObjectTypeEnum.Comet);
+
+            result.Source.Should().Be(OrbitalElementsSourceEnum.MPC);
+            result.Count.Should().Be(expected.Count);
+        }
+
         /// <summary>Detection is by content, so a misleading file name must not change the outcome.</summary>
         [Test]
         public void Import_IgnoresFileNameAndExtension() {
