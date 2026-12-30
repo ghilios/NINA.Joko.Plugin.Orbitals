@@ -132,7 +132,9 @@ namespace NINA.Joko.Plugin.Orbitals.Calculations {
                     : DetectedFormat.JplUnnumberedAsteroid;
             }
 
-            if (objectType == OrbitalObjectTypeEnum.Comet && LooksLikeMpcCometRecord(header)) {
+            // Look past leading junk records, as far as the parser itself would tolerate them.
+            if (objectType == OrbitalObjectTypeEnum.Comet
+                && lines.Take(MPCCometResponse.MaxMalformedRows + 1).Any(LooksLikeMpcCometRecord)) {
                 return DetectedFormat.MpcComet;
             }
 

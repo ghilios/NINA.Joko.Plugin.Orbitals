@@ -20,6 +20,7 @@ using static NINA.Joko.Plugin.Orbitals.Calculations.Kepler;
 using NINA.Joko.Plugin.Orbitals.Enums;
 using NINA.Joko.Plugin.Orbitals.Interfaces;
 using NINA.Astrometry;
+using NINA.Core.Utility;
 using System.Threading;
 using NINA.Joko.Plugin.Orbitals.Utility;
 
@@ -111,6 +112,13 @@ namespace NINA.Joko.Plugin.Orbitals.Calculations {
 
     public class MPCCometResponse : MPCRecordResponse<MPCCometElements> {
 
+        /// <summary>
+        /// How many malformed rows are skipped before the whole file is rejected. The MPC
+        /// occasionally publishes a junk record, which should not cost the user every other
+        /// comet, but many failures mean the file is not what we think it is.
+        /// </summary>
+        public const int MaxMalformedRows = 10;
+
         private string[] COLUMN_NAMES = {
             "Periodic Comet Number",
             "Orbit Type",
@@ -134,6 +142,7 @@ namespace NINA.Joko.Plugin.Orbitals.Calculations {
             List<MPCCometElements> response = new List<MPCCometElements>();
             try {
                 int recordNumber = 0;
+                int malformedRows = 0;
                 int streamPosition = 0;
                 int nextStreamPosition = 0;
                 while (true) {
@@ -144,12 +153,15 @@ namespace NINA.Joko.Plugin.Orbitals.Calculations {
                     }
 
                     nextStreamPosition = streamPosition + nextLine.Length + 1;
-                    int columnNumber = 0;
+                    // Each Parse* call advances this first, so it always indexes the column being parsed
+                    int columnNumber = -1;
                     string columnPortion = "";
+                    recordNumber += 1;
                     try {
                         int rowIndex = 0;
                         var periodicCometNumber = ParseIntOptional(nextLine, 4, ref rowIndex, ref columnNumber, ref columnPortion);
                         var orbitType = ParseString(nextLine, 1, ref rowIndex, ref columnNumber, ref columnPortion);
+                        var designation = ToCometDesignation(orbitType);
                         var provisionalDesignation = ParseString(nextLine, 9, ref rowIndex, ref columnNumber, ref columnPortion);
                         var yearOfPerihelionPassage = ParseInt(nextLine, 5, ref rowIndex, ref columnNumber, ref columnPortion);
                         var monthOfPerihelionPassage = ParseInt(nextLine, 3, ref rowIndex, ref columnNumber, ref columnPortion);
@@ -171,7 +183,7 @@ namespace NINA.Joko.Plugin.Orbitals.Calculations {
                         var reference = ParseString(nextLine, -1, ref rowIndex, ref columnNumber, ref columnPortion);
                         var element = new MPCCometElements {
                             number = periodicCometNumber,
-                            designation = ToCometDesignation(orbitType),
+                            designation = designation,
                             provisionalDesignation = provisionalDesignation,
                             tpYear = yearOfPerihelionPassage,
                             tpMonth = monthOfPerihelionPassage,
@@ -188,7 +200,6 @@ namespace NINA.Joko.Plugin.Orbitals.Calculations {
                             reference = reference
                         };
                         response.Add(element);
-                        recordNumber += 1;
                     } catch (Exception e) {
                         var detail = new MPCParseErrorDetail() {
                             RecordNumber = recordNumber,
@@ -197,8 +208,18 @@ namespace NINA.Joko.Plugin.Orbitals.Calculations {
                             ErrorMessage = e.Message
                         };
                         ParseError?.Invoke(this, detail);
-                        throw;
+
+                        malformedRows += 1;
+                        var description = $"row {detail.RecordNumber}, column \"{detail.ColumnName}\": {detail.ErrorMessage}";
+                        if (malformedRows > MaxMalformedRows) {
+                            throw new InvalidDataException($"More than {MaxMalformedRows} MPC comet rows could not be parsed. Last failure was {description}", e);
+                        }
+                        Logger.Warning($"Skipping malformed MPC comet {description} Row was: \"{nextLine}\"");
                     }
+                }
+
+                if (response.Count == 0 && malformedRows > 0) {
+                    throw new InvalidDataException($"None of the {malformedRows} MPC comet rows could be parsed.");
                 }
 
                 this.Response = response;
@@ -230,9 +251,9 @@ namespace NINA.Joko.Plugin.Orbitals.Calculations {
         }
 
         private static int? ParseIntOptional(String row, int length, ref int rowIndex, ref int columnNumber, ref string columnPortion) {
+            columnNumber += 1;
             columnPortion = row.Substring(rowIndex, length);
             rowIndex += length;
-            columnNumber += 1;
             var columnValue = columnPortion.Trim();
             if (columnValue.Length == 0) {
                 return null;
@@ -241,16 +262,16 @@ namespace NINA.Joko.Plugin.Orbitals.Calculations {
         }
 
         private static int ParseInt(String row, int length, ref int rowIndex, ref int columnNumber, ref string columnPortion) {
+            columnNumber += 1;
             columnPortion = row.Substring(rowIndex, length);
             rowIndex += length;
-            columnNumber += 1;
             return int.Parse(columnPortion.Trim());
         }
 
         private static double? ParseDoubleOptional(String row, int length, ref int rowIndex, ref int columnNumber, ref string columnPortion) {
+            columnNumber += 1;
             columnPortion = row.Substring(rowIndex, length);
             rowIndex += length;
-            columnNumber += 1;
             var columnValue = columnPortion.Trim();
             if (columnValue.Length == 0) {
                 return null;
@@ -259,9 +280,9 @@ namespace NINA.Joko.Plugin.Orbitals.Calculations {
         }
 
         private static double ParseDouble(String row, int length, ref int rowIndex, ref int columnNumber, ref string columnPortion) {
+            columnNumber += 1;
             columnPortion = row.Substring(rowIndex, length);
             rowIndex += length;
-            columnNumber += 1;
             return double.Parse(columnPortion.Trim(), CultureInfo.InvariantCulture);
         }
 
@@ -270,9 +291,9 @@ namespace NINA.Joko.Plugin.Orbitals.Calculations {
                 length = row.Length - rowIndex;
             }
 
+            columnNumber += 1;
             columnPortion = row.Substring(rowIndex, length);
             rowIndex += length;
-            columnNumber += 1;
             return columnPortion.Trim();
         }
 
