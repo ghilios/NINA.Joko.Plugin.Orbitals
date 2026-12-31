@@ -148,8 +148,9 @@ On failure, `gh run view "$RUN_ID" --log-failed | tail -200` is usually enough t
 | Manifest landed in `o/Orbitals/3.3.0` but DLL is a 3.2 build | Tagged a 3.2 AssemblyVersion on develop (skill's step-2 guard was bypassed) | Delete the GitHub Release + tag, fix AssemblyInfo, re-tag. Close the wrong manifest PR upstream. |
 | `build-and-release` job fails at `dotnet build` | Plugin csproj changed but `TestApp.csproj` didn't get the matching NINA.Plugin bump | See CLAUDE.md "Bumping the minimum supported NINA version" — both csprojs and the workflow's `PLUGIN_MANIFEST_PATH` must move together |
 | `publish-manifest` skipped | `check-repo-exists` returned `exists=false` — ghilios/nina.plugin.manifests fork is missing | Fork `isbeorn/nina.plugin.manifests` to your account, re-run the failed job from the Actions tab |
-| `publish-manifest` fails at `Clone manifest repo` with `Authentication failed` | `PAT` secret expired or lacks `repo` scope | Renew the `PAT` repo secret with `repo` scope, then `gh run rerun <run-id> --failed` |
-| `publish-manifest` fails at `Create pull request` with `missing required scope 'read:org'` | `PAT` secret has `repo` but not `read:org` (gh auth login requires it) | Renew `PAT` with BOTH `repo` and `read:org` scopes, then `gh run rerun <run-id> --failed` |
+| `publish-manifest` fails at `Clone manifest repo` with `Authentication failed` | `PAT` secret expired or is invalid | Create a new classic token with `repo`, `read:org` and `workflow` scopes, update the `PAT` repo secret, then `gh run rerun <run-id> --failed` |
+| `publish-manifest` fails at `Clone manifest repo` with `refusing to allow a Personal Access Token to create or update workflow` | Upstream changed a file under `.github/workflows/`, and syncing the fork needs the `workflow` scope | Add `workflow` to the token (editing scopes keeps its value, so the secret doesn't change), then `gh run rerun <run-id> --failed` |
+| `publish-manifest` fails at `Create pull request` with `missing required scope 'read:org'` | `PAT` lacks `read:org` (`gh auth login` requires it) | Add `read:org` to the token, then `gh run rerun <run-id> --failed` |
 | Release zip exists but plugin won't install in NINA | Tag version ≠ AssemblyVersion | Delete the GitHub Release + tag, fix AssemblyInfo, re-tag |
 
 ## Rollback
