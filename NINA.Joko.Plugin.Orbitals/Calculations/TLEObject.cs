@@ -48,7 +48,7 @@ namespace NINA.Joko.Plugin.Orbitals.Calculations {
             this.location = new GeodeticCoordinate(
                 SGPdotNET.Util.Angle.FromDegrees(profileService.ActiveProfile.AstrometrySettings.Latitude),
                 SGPdotNET.Util.Angle.FromDegrees(profileService.ActiveProfile.AstrometrySettings.Longitude),
-                elevation);
+                elevation / 1000.0); // SGP.NET expects kilometers, NINA stores meters.
             this.epoch = epoch;
             Moon = new MoonInfo(Coordinates);
         }
