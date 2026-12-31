@@ -101,6 +101,17 @@ namespace NINA.Joko.Plugin.Orbitals.Tests.Calculations {
         }
 
         [Test]
+        public void CometResponse_AsterisksInOrbitalElement_IsSkipped() {
+            // Verbatim row from issue #12, published by the MPC in March 2026.
+            const string overflowedPerihelion =
+                "    CJ54O010  2085 07 20.7056 *********  9.999999   76.9423  123.2117  117.4628  20260318 -10.0  0.4  C/1954 O1 (Vozarova)                                     MPEC 2026-F34";
+
+            using var response = new MPCCometResponse(FromString(overflowedPerihelion + "\n" + HalleyLine + "\n"));
+
+            response.Response.Single().name.Should().Be("1P/Halley");
+        }
+
+        [Test]
         public void CometResponse_UnknownOrbitType_IsSkipped() {
             var badOrbitType = HalleyLine.Substring(0, 4) + "?" + HalleyLine.Substring(5);
 
